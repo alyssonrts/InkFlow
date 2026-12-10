@@ -1,3 +1,4 @@
+
 package br.edu.aesa.inkflow.repository;
 
 import br.edu.aesa.inkflow.domain.model.Sessao;
@@ -52,7 +53,7 @@ public interface SessaoRepository
             @Param("inicio") LocalDateTime inicio,
             @Param("fim") LocalDateTime fim);
 
-    // ETAPA 5 - Verificar conflitos de horário do cliente
+    // Verificar conflitos de horário do cliente
     @Query("""
         SELECT COUNT(s)
         FROM Sessao s
@@ -63,6 +64,27 @@ public interface SessaoRepository
         """)
     long contarConflitosCliente(
             @Param("clienteId") Integer clienteId,
+            @Param("inicio") LocalDateTime inicio,
+            @Param("fim") LocalDateTime fim);
+
+    // Buscar conflitos de disponibilidade em um período
+    @Query("""
+        SELECT s
+        FROM Sessao s
+        WHERE s.status <> 'CANCELADA'
+          AND s.dataHoraInicio < :fim
+          AND s.dataHoraFim > :inicio
+          AND (
+              s.projeto.cliente.id = :clienteId
+              OR s.projeto.tatuador.id = :tatuadorId
+              OR s.sala.id = :salaId
+          )
+        ORDER BY s.dataHoraInicio ASC
+        """)
+    List<Sessao> buscarConflitosNoPeriodo(
+            @Param("clienteId") Integer clienteId,
+            @Param("tatuadorId") Integer tatuadorId,
+            @Param("salaId") Integer salaId,
             @Param("inicio") LocalDateTime inicio,
             @Param("fim") LocalDateTime fim);
 

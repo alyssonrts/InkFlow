@@ -93,9 +93,11 @@ public class SecurityConfig {
                 ).hasRole("CLIENTE")
 
                 // ETAPA 5 - Consultar disponibilidade
+                // diária e mensal
                 .requestMatchers(
                     HttpMethod.GET,
-                    "/api/v1/agenda/disponibilidade"
+                    "/api/v1/agenda/disponibilidade",
+                    "/api/v1/agenda/disponibilidade-mensal"
                 ).hasAnyRole(
                     "CLIENTE", "TATUADOR", "ADMIN"
                 )

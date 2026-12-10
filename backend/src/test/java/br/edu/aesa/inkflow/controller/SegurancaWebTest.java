@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import br.edu.aesa.inkflow.config.ErroDeSegurancaHandler;
 import br.edu.aesa.inkflow.config.JwtConfig;
 import br.edu.aesa.inkflow.config.SecurityConfig;
+import br.edu.aesa.inkflow.service.ArmazenamentoImagemService;
 import br.edu.aesa.inkflow.service.TatuadorService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,10 +23,16 @@ import org.springframework.test.web.servlet.MockMvc;
 
 /** Verifica [NF-03]: 401 sem token e 403 para perfil sem permissão. */
 @WebMvcTest(controllers = TatuadorController.class)
-@Import({SecurityConfig.class, JwtConfig.class, ErroDeSegurancaHandler.class})
+@Import({
+        SecurityConfig.class,
+        JwtConfig.class,
+        ErroDeSegurancaHandler.class,
+        ArmazenamentoImagemService.class
+})
 @TestPropertySource(properties = {
         "inkflow.jwt.secret=segredo-de-teste-com-mais-de-32-caracteres!",
-        "inkflow.cors.origens=http://localhost:5173"
+        "inkflow.cors.origens=http://localhost:5173",
+        "inkflow.upload.diretorio=./target/uploads-teste"
 })
 class SegurancaWebTest {
 

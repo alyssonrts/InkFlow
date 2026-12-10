@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
 public record PedidoOrcamentoResponse(
         Integer id,
         String clienteNome,
+        Integer tatuadorId,
         String tatuadorNome,
         String descricao,
         String regiaoCorpo,
@@ -38,6 +39,7 @@ public record PedidoOrcamentoResponse(
         return new PedidoOrcamentoResponse(
                 p.getId(),
                 p.getCliente().getNome(),
+                p.getTatuador().getId(),
                 p.getTatuador().getNome(),
                 p.getDescricao(),
                 p.getRegiaoCorpo(),

@@ -10,6 +10,7 @@ import br.edu.aesa.inkflow.service.AgendamentoService;
 import jakarta.validation.Valid;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 
 import org.springframework.format.annotation.DateTimeFormat;
@@ -52,6 +53,30 @@ public class AgendamentoController {
                         salaId,
                         data),
                 "Horários disponíveis consultados com sucesso");
+    }
+
+    // Consultar dias disponíveis no mês
+    @GetMapping("/agenda/disponibilidade-mensal")
+    public RespostaApi<List<LocalDate>> disponibilidadeMensal(
+            Authentication authentication,
+
+            @RequestParam("projetoId")
+            Integer projetoId,
+
+            @RequestParam("salaId")
+            Integer salaId,
+
+            @RequestParam("mes")
+            @DateTimeFormat(pattern = "yyyy-MM")
+            YearMonth mes) {
+
+        return RespostaApi.ok(
+                agendamentos.disponibilidadeMensal(
+                        authentication.getName(),
+                        projetoId,
+                        salaId,
+                        mes),
+                "Disponibilidade mensal consultada com sucesso");
     }
 
     // Confirmar agendamento

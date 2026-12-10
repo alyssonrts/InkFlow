@@ -1,6 +1,8 @@
+
 import { Navigate, Route, Routes } from 'react-router-dom'
 import Layout from '../components/Layout.jsx'
 import { rotaInicial, useAuth } from '../contexts/AuthContext.jsx'
+import AgendarSessao from '../pages/AgendarSessao.jsx'
 import CriarConta from '../pages/CriarConta.jsx'
 import EmConstrucao from '../pages/EmConstrucao.jsx'
 import Login from '../pages/Login.jsx'
@@ -32,6 +34,12 @@ export default function AppRoutes() {
         <Route element={<Layout />}>
           <Route path="/cliente" element={<PainelCliente />} />
           <Route path="/cliente/pedir-orcamento" element={<PedirOrcamento />} />
+
+          <Route
+            path="/cliente/projetos/:projetoId/agendar"
+            element={<AgendarSessao />}
+          />
+
           <Route path="/cliente/:secao" element={<EmConstrucao />} />
         </Route>
       </Route>

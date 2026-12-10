@@ -5,10 +5,12 @@ import br.edu.aesa.inkflow.domain.model.*;
 import br.edu.aesa.inkflow.dto.*;
 import br.edu.aesa.inkflow.repository.*;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -236,6 +238,10 @@ public class AgendamentoService {
     }
 
     // Consultar horários disponíveis
+    private boolean estudioFechado(LocalDate data) {
+        return data.getDayOfWeek() == DayOfWeek.SUNDAY;
+    }
+
     @Transactional(readOnly = true)
     public List<HorarioDisponivelResponse> disponibilidade(
             String email,
@@ -265,7 +271,7 @@ public class AgendamentoService {
         List<HorarioDisponivelResponse> horarios =
                 new ArrayList<>();
 
-        if (data.isBefore(dataMinima(projeto))) {
+        if (estudioFechado(data) || data.isBefore(dataMinima(projeto))) {
             return horarios;
         }
 
@@ -303,6 +309,80 @@ public class AgendamentoService {
         }
 
         return horarios;
+    }
+
+    // Consultar dias com disponibilidade no mês
+    @Transactional(readOnly = true)
+    public List<LocalDate> disponibilidadeMensal(
+            String email,
+            Integer projetoId,
+            Integer salaId,
+            YearMonth mes) {
+
+        Usuario usuario = usuario(email);
+        ProjetoTatuagem projeto = buscarProjeto(projetoId);
+        validarAcesso(usuario, projeto);
+        Orcamento orcamento = validarProjeto(projeto);
+        Tatuador tatuador = projeto.getTatuador();
+
+        Sala sala = salas.findById(salaId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException(
+                        "Sala não encontrada"));
+        validarSala(tatuador, sala);
+
+        List<LocalDate> diasDisponiveis = new ArrayList<>();
+        LocalDate primeiraData = mes.atDay(1);
+        LocalDate ultimaData = mes.atEndOfMonth();
+        LocalDate liberacao = dataMinima(projeto);
+        LocalDateTime agora = LocalDateTime.now(FUSO);
+        int duracao = orcamento.getDuracaoSessaoMinutos();
+
+        if (ultimaData.isBefore(liberacao)) {
+            return diasDisponiveis;
+        }
+
+        List<Sessao> conflitos = sessoes.buscarConflitosNoPeriodo(
+                projeto.getCliente().getId(),
+                tatuador.getId(),
+                sala.getId(),
+                primeiraData.atStartOfDay(),
+                ultimaData.plusDays(1).atStartOfDay());
+
+        for (LocalDate data = primeiraData;
+                !data.isAfter(ultimaData);
+                data = data.plusDays(1)) {
+
+            if (estudioFechado(data) || data.isBefore(liberacao)) {
+                continue;
+            }
+
+            LocalDateTime inicio = data.atTime(ABERTURA);
+            LocalDateTime fechamento = data.atTime(FECHAMENTO);
+
+            while (!inicio.plusMinutes(duracao).isAfter(fechamento)) {
+                LocalDateTime fim = inicio.plusMinutes(duracao);
+                boolean livre = inicio.isAfter(agora);
+
+                if (livre) {
+                    for (Sessao conflito : conflitos) {
+                        if (conflito.getDataHoraInicio().isBefore(fim)
+                                && conflito.getDataHoraFim().isAfter(inicio)) {
+                            livre = false;
+                            break;
+                        }
+                    }
+                }
+
+                if (livre) {
+                    diasDisponiveis.add(data);
+                    break;
+                }
+
+                inicio = inicio.plusMinutes(INTERVALO_MINUTOS);
+            }
+        }
+
+        return diasDisponiveis;
     }
 
     // Confirmar agendamento
@@ -354,6 +434,11 @@ public class AgendamentoService {
 
             throw new RegraDeNegocioException(
                     "O agendamento deve ser em uma data futura");
+        }
+
+        if (estudioFechado(inicio.toLocalDate())) {
+            throw new RegraDeNegocioException(
+                    "O estúdio não funciona aos domingos");
         }
 
         if (inicio.toLocalDate()

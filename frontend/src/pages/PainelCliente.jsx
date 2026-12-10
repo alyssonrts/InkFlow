@@ -7,6 +7,7 @@ import {
   listarPedidos,
   decidirOrcamento
 } from '../services/orcamentoService.js'
+import { listarSessoes } from '../services/agendamentoService.js'
 
 function LinkImagem({ url, children }) {
   const [imagem, setImagem] = useState(null)
@@ -68,12 +69,30 @@ export default function PainelCliente() {
   const [carregando, setCarregando] = useState(true)
   const [salvandoId, setSalvandoId] = useState(null)
   const [decisoes, setDecisoes] = useState({})
+  const [sessoes, setSessoes] = useState([])
+  const [carregandoSessoes, setCarregandoSessoes] = useState(true)
+  const [erroSessoes, setErroSessoes] = useState('')
 
   useEffect(() => {
     listarPedidos()
       .then(setPedidos)
       .catch(e => setErro(mensagemDeErro(e)))
       .finally(() => setCarregando(false))
+  }, [])
+
+  useEffect(() => {
+    let ativo = true
+    listarSessoes()
+      .then(resultado => {
+        if (ativo) setSessoes(resultado ?? [])
+      })
+      .catch(e => {
+        if (ativo) setErroSessoes(mensagemDeErro(e))
+      })
+      .finally(() => {
+        if (ativo) setCarregandoSessoes(false)
+      })
+    return () => { ativo = false }
   }, [])
 
   function alterarDecisao(id, campo, valor) {
@@ -191,6 +210,13 @@ export default function PainelCliente() {
 
 
         const decisao = decisoes[p.id] || {}
+        const sessoesProjeto = sessoes
+          .filter(s => Number(s.idProjeto) === Number(p.id))
+          .sort((a, b) => a.dataHoraInicio.localeCompare(b.dataHoraInicio))
+        const podeAgendar = !carregandoSessoes && !erroSessoes &&
+          p.status === 'APROVADO' && p.valorAprovado === true &&
+          p.desenhoAprovado === true &&
+          !sessoesProjeto.some(s => s.status === 'AGENDADA')
 
         return (
           <article
@@ -209,6 +235,7 @@ export default function PainelCliente() {
           ORCAMENTO_SOLICITADO: 'ORÇAMENTO SOLICITADO',
           DESENHO_EM_APROVACAO: 'DESENHO EM APROVAÇÃO',
           APROVADO: 'APROVADO',
+           SESSAO_AGENDADA: 'SESSÃO AGENDADA',
           RECUSADO: 'RECUSADO'
           }[p.status] || p.status.replaceAll('_', ' '))}
               </p>
@@ -378,9 +405,54 @@ export default function PainelCliente() {
             )}
 
             {p.status === 'APROVADO' && (
-              <p className="font-semibold text-green-400">
-                Orçamento e desenho aprovados!
-              </p>
+              <div className="space-y-3 rounded-lg border border-green-500/30 bg-green-500/10 p-4">
+                <p className="font-semibold text-green-400">
+                  Orçamento e desenho aprovados!
+                </p>
+                {podeAgendar && (
+                  <>
+                    <p className="text-sm text-neutral-300">Escolha uma data e um horário para sua sessão.</p>
+                    <Link to={`/cliente/projetos/${p.id}/agendar`}
+                      className="inline-block rounded-lg bg-orange-500 px-4 py-3 font-semibold text-neutral-950 hover:bg-orange-400">
+                      Agendar sessão
+                    </Link>
+                  </>
+                )}
+              </div>
+            )}
+
+            {(p.status === 'APROVADO' || p.status === 'SESSAO_AGENDADA' || sessoesProjeto.length > 0) && (
+              <div className="space-y-3 rounded-lg border border-neutral-700 p-4">
+                <h3 className="font-semibold">Sessões do projeto</h3>
+                {carregandoSessoes && <p className="text-sm text-neutral-400">Carregando sessões...</p>}
+                {erroSessoes && <p role="alert" className="text-sm text-red-400">{erroSessoes}</p>}
+                {!carregandoSessoes && !erroSessoes && sessoesProjeto.length === 0 && (
+                  <p className="text-sm text-neutral-400">Nenhuma sessão registrada.</p>
+                )}
+                {sessoesProjeto.map(sessao => (
+                  <div key={sessao.idSessao} className="space-y-3 rounded-lg border border-neutral-700 bg-neutral-800/40 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="font-semibold">{sessao.retoque ? 'Sessão de retoque' : 'Sessão de tatuagem'}</h4>
+                      <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                        sessao.status === 'AGENDADA' ? 'bg-green-500/10 text-green-400' :
+                        sessao.status === 'CANCELADA' ? 'bg-red-500/10 text-red-400' : 'bg-neutral-700 text-neutral-300'
+                      }`}>{sessao.status.replaceAll('_', ' ')}</span>
+                    </div>
+                    <div className="grid gap-3 text-sm sm:grid-cols-2">
+                      <div><p className="text-neutral-400">Data</p><p className="font-medium">{new Date(sessao.dataHoraInicio).toLocaleDateString('pt-BR')}</p></div>
+                      <div><p className="text-neutral-400">Horário</p><p className="font-medium">{sessao.dataHoraInicio.slice(11, 16)} – {sessao.dataHoraFim.slice(11, 16)}</p></div>
+                      <div><p className="text-neutral-400">Tatuador</p><p className="font-medium">{sessao.nomeTatuador}</p></div>
+                      <div><p className="text-neutral-400">Sala</p><p className="font-medium">{sessao.nomeSala}</p></div>
+                    </div>
+                    {sessao.observacoes && (
+                      <div className="border-t border-neutral-700 pt-3">
+                        <p className="text-sm text-neutral-400">Observações</p>
+                        <p className="mt-1 text-sm">{sessao.observacoes}</p>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
             )}
 
             {p.status === 'RECUSADO' && (
