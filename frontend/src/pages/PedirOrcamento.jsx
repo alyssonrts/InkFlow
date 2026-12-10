@@ -1,13 +1,17 @@
 
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { mensagemDeErro } from '../services/api.js'
-import { solicitarOrcamento } from '../services/orcamentoService.js'
+import { solicitarOrcamento, listarPedidos } from '../services/orcamentoService.js'
 import { listarTatuadores } from '../services/tatuadorService.js'
 import { enviarImagem } from '../services/imagemService.js'
 
 export default function PedirOrcamento() {
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const origem = params.get('origem')
+  const [carregandoOrigem, setCarregandoOrigem] = useState(Boolean(origem))
+  const [origemValida, setOrigemValida] = useState(false)
   const inputArquivo = useRef(null)
 
   const [tatuadores, setTatuadores] = useState([])
@@ -47,6 +51,28 @@ export default function PedirOrcamento() {
     return () => URL.revokeObjectURL(url)
   }, [arquivo])
 
+  useEffect(() => {
+    if (!origem) return
+    let ativo = true
+    setCarregandoOrigem(true)
+    setOrigemValida(false)
+    listarPedidos().then(pedidos => {
+      if (!ativo) return
+      const anterior = pedidos.find(p => String(p.id) === origem && p.status === 'CONCLUIDO')
+      if (!anterior) throw new Error('Projeto concluído não encontrado.')
+      setForm({
+        tatuadorId: String(anterior.tatuadorId),
+        descricao: `Retoque fora da garantia: ${anterior.descricao || ''}`.slice(0, 255),
+        regiaoCorpo: anterior.regiaoCorpo || '',
+        tamanhoAproximado: anterior.tamanhoAproximado || '',
+        imagemReferenciaUrl: anterior.desenhoFinalUrl || anterior.imagemReferenciaUrl || ''
+      })
+      setOrigemValida(true)
+    }).catch(e => { if (ativo) setErro(e.message || mensagemDeErro(e)) })
+      .finally(() => { if (ativo) setCarregandoOrigem(false) })
+    return () => { ativo = false }
+  }, [origem])
+
   function atualizar(campo, valor) {
     setForm(anterior => ({
       ...anterior,
@@ -79,6 +105,7 @@ export default function PedirOrcamento() {
 
   function removerImagem() {
     setArquivo(null)
+    atualizar('imagemReferenciaUrl', '')
     setPreview('')
     setErro('')
 
@@ -100,11 +127,12 @@ export default function PedirOrcamento() {
 
   async function enviar(e) {
     e.preventDefault()
+    if (enviando || carregandoOrigem || (origem && !origemValida)) return
     setErro('')
     setEnviando(true)
 
     try {
-      let imagemReferenciaUrl = ''
+      let imagemReferenciaUrl = form.imagemReferenciaUrl || ''
 
       if (arquivo) {
         setEtapaEnvio('Enviando imagem...')
@@ -143,7 +171,7 @@ export default function PedirOrcamento() {
 
       <div>
         <h1 className="text-3xl font-bold">
-          Pedir orçamento
+          {origem ? 'Novo orçamento para retoque' : 'Pedir orçamento'}
         </h1>
 
         <p className="mt-2 text-sm text-neutral-400">
@@ -152,6 +180,7 @@ export default function PedirOrcamento() {
         </p>
       </div>
 
+      {origem && <p className="rounded-lg border border-orange-500/30 p-4 text-sm text-orange-300">{carregandoOrigem ? 'Carregando projeto original...' : 'Revise os dados do projeto original. O envio criará um novo pedido de orçamento, sem alterar o anterior.'}</p>}
       <form
         onSubmit={enviar}
         className="rounded-xl border border-[#30323b] bg-[#1e2028] p-5 md:p-7"
@@ -193,6 +222,7 @@ export default function PedirOrcamento() {
                 }
               >
                 <option value="">Selecione a região</option>
+                {form.regiaoCorpo && !['Antebraço direito','Antebraço esquerdo','Braço direito','Braço esquerdo','Ombro','Costas','Costela','Peito','Perna direita','Perna esquerda','Panturrilha','Coxa','Pulso','Outra região'].includes(form.regiaoCorpo) && <option value={form.regiaoCorpo}>{form.regiaoCorpo}</option>}
                 <option>Antebraço direito</option>
                 <option>Antebraço esquerdo</option>
                 <option>Braço direito</option>
@@ -382,6 +412,7 @@ export default function PedirOrcamento() {
 
               </div>
 
+              {!arquivo && form.imagemReferenciaUrl && <div className="mt-2 text-sm text-orange-300">Imagem do projeto anterior será reutilizada. <button type="button" disabled={enviando} onClick={removerImagem} className="underline">Remover referência</button></div>}
               <p className="mt-2 text-xs text-neutral-500">
                 A imagem de referência é opcional.
               </p>
@@ -424,7 +455,7 @@ export default function PedirOrcamento() {
 
           <button
             type="submit"
-            disabled={enviando}
+            disabled={enviando || carregandoOrigem || Boolean(origem && !origemValida)}
             className="rounded-lg bg-[#ff572f] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#e94b26] disabled:opacity-50"
           >
             {enviando ? etapaEnvio || 'Enviando...' : 'Enviar pedido'}

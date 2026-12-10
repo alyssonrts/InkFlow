@@ -3,6 +3,7 @@ package br.edu.aesa.inkflow.domain.model;
 
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "projeto_tatuagem")
@@ -41,6 +42,12 @@ public class ProjetoTatuagem {
 
     @Column(name = "data_abertura", nullable = false)
     private LocalDateTime dataAbertura;
+
+    @Column(name = "data_conclusao")
+    private LocalDateTime dataConclusao;
+
+    @Column(name = "data_lib_proxima")
+    private LocalDate dataLibProxima;
 
     protected ProjetoTatuagem() {
     }
@@ -127,6 +134,72 @@ public void registrarDesenhoFinal(String url) {
     this.status = "SESSAO_AGENDADA";
 }
 
+// ETAPA 6 - Iniciar período de cicatrização
+public void iniciarCicatrizacao(LocalDate dataLiberacao) {
+
+    if (!"SESSAO_AGENDADA".equals(this.status)) {
+        throw new IllegalStateException(
+                "O projeto não possui sessão agendada.");
+    }
+
+    if (dataLiberacao == null) {
+        throw new IllegalArgumentException(
+                "Informe a data de liberação.");
+    }
+
+    this.dataLibProxima = dataLiberacao;
+    this.status = "EM_CICATRIZACAO";
+}
+
+    // ETAPA 6 - Liberar o próximo agendamento
+    public void liberarProximoAgendamento(LocalDate hoje) {
+
+    if ("EM_CICATRIZACAO".equals(this.status)
+            && this.dataLibProxima != null
+            && hoje != null
+            && !hoje.isBefore(this.dataLibProxima)) {
+
+        this.status = "APTO_A_AGENDAR";
+    }
+    }
+
+    public LocalDateTime getDataConclusao() {
+    return dataConclusao;
+    }
+
+    public LocalDate getDataLibProxima() {
+    return dataLibProxima;
+    }
+
+    public void concluirProjeto(LocalDateTime dataConclusao) {
+
+    if (!"EM_CICATRIZACAO".equals(this.status)) {
+
+        throw new IllegalStateException(
+                "O projeto não está apto para conclusão");
+    }
+
+    if (dataConclusao == null) {
+
+        throw new IllegalArgumentException(
+                "Data de conclusão obrigatória");
+    }
+
+    this.dataConclusao = dataConclusao;
+    this.dataLibProxima = null;
+    this.status = "EM_GARANTIA";
+    }
+
+    public void encerrarGarantia() {
+
+        if (!"EM_GARANTIA".equals(this.status)) {
+
+            throw new IllegalStateException(
+                    "O projeto não está em garantia");
+        }
+
+        this.status = "CONCLUIDO";
+        }
 
     public Integer getId() {
         return id;

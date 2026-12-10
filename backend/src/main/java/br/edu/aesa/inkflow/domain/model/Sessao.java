@@ -36,6 +36,15 @@ public class Sessao {
     @Column(name = "observacoes", columnDefinition = "TEXT")
     private String observacoes;
 
+    @Column(name = "area_trabalhada", length = 255)
+    private String areaTrabalhada;
+
+    @Column(name = "duracao_real_minutos")
+    private Integer duracaoRealMinutos;
+
+    @Column(name = "data_realizacao")
+    private LocalDateTime dataRealizacao;
+
     protected Sessao() {
     }
 
@@ -62,7 +71,57 @@ public class Sessao {
         this.status = "AGENDADA";
         this.retoque = retoque;
         this.observacoes = observacoes;
+    }    
+        // ETAPA 6 - Registrar a execução da sessão
+public void registrarRealizacao(
+        String areaTrabalhada,
+        Integer duracaoRealMinutos,
+        String observacoes,
+        LocalDateTime dataRealizacao) {
+
+    if (!"AGENDADA".equals(this.status)) {
+        throw new IllegalStateException(
+                "Somente sessões agendadas podem ser encerradas.");
     }
+
+    if (dataRealizacao == null
+            || dataRealizacao.isBefore(this.dataHoraInicio)) {
+        throw new IllegalArgumentException(
+                "A sessão ainda não pode ser encerrada.");
+    }
+
+    if (areaTrabalhada == null
+            || areaTrabalhada.isBlank()
+            || areaTrabalhada.trim().length() > 255) {
+        throw new IllegalArgumentException(
+                "Informe uma área trabalhada válida.");
+    }
+
+    if (duracaoRealMinutos == null
+            || duracaoRealMinutos <= 0) {
+        throw new IllegalArgumentException(
+                "Informe uma duração real válida.");
+    }
+
+    this.areaTrabalhada = areaTrabalhada.trim();
+    this.duracaoRealMinutos = duracaoRealMinutos;
+    this.observacoes = observacoes;
+    this.dataRealizacao = dataRealizacao;
+    this.status = "REALIZADA";
+}
+
+    public String getAreaTrabalhada() {
+    return areaTrabalhada;
+    }
+
+    public Integer getDuracaoRealMinutos() {
+    return duracaoRealMinutos;
+    }
+
+    public LocalDateTime getDataRealizacao() {
+    return dataRealizacao;
+    }
+    
 
     public Integer getId() {
         return id;

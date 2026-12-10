@@ -10,6 +10,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
+
+import java.util.Optional;
+
 public interface SessaoRepository
         extends JpaRepository<Sessao, Integer> {
 
@@ -92,4 +97,30 @@ public interface SessaoRepository
     long countByProjetoIdAndRetoqueFalseAndStatusNot(
             Integer projetoId,
             String status);
+            
+    // Bloquear a sessão durante o encerramento
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT s
+        FROM Sessao s
+        WHERE s.id = :id
+        """)
+    Optional<Sessao> buscarParaAtualizacao(
+            @Param("id") Integer id);
+
+    // Contar sessões normais realizadas
+    long countByProjetoIdAndRetoqueFalseAndStatus(
+            Integer projetoId,
+            String status);
+
+            // Verificar se existe retoque com determinado status
+boolean existsByProjetoIdAndRetoqueTrueAndStatus(
+        Integer projetoId,
+        String status);
+
+// Contabilizar sessoes de retoque por status
+long countByProjetoIdAndRetoqueTrueAndStatus(
+        Integer projetoId,
+        String status);
+        
 }

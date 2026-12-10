@@ -1,8 +1,9 @@
-
 package br.edu.aesa.inkflow.dto;
 
 import br.edu.aesa.inkflow.domain.model.*;
+
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 public record PedidoOrcamentoResponse(
@@ -17,24 +18,35 @@ public record PedidoOrcamentoResponse(
         String status,
         LocalDateTime dataAbertura,
 
-        // Etapa 3 - Dados do orçamento
         BigDecimal valorTotal,
         Integer sessoesEstimadas,
         Integer duracaoSessaoMinutos,
 
-        // Etapa 4 - Aprovação do valor
         Boolean valorAprovado,
         LocalDateTime dataDecisaoValor,
 
-        // Etapa 4 - Aprovação do desenho
         Boolean desenhoAprovado,
         LocalDateTime dataDecisaoDesenho,
-        String desenhoFinalUrl
+        String desenhoFinalUrl,
+
+        LocalDate dataLibProxima,
+        LocalDateTime dataConclusao,
+
+        LocalDate dataInicioGarantia,
+        LocalDate dataLimiteGarantia
 ) {
 
     public static PedidoOrcamentoResponse de(
             ProjetoTatuagem p,
             Orcamento o) {
+
+        return de(p, o, null);
+    }
+
+    public static PedidoOrcamentoResponse de(
+            ProjetoTatuagem p,
+            Orcamento o,
+            Garantia g) {
 
         return new PedidoOrcamentoResponse(
                 p.getId(),
@@ -48,17 +60,22 @@ public record PedidoOrcamentoResponse(
                 p.getStatus(),
                 p.getDataAbertura(),
 
-                // Dados da Etapa 3
                 o == null ? null : o.getValorTotal(),
                 o == null ? null : o.getSessoesEstimadas(),
                 o == null ? null : o.getDuracaoSessaoMinutos(),
 
-                // Dados da Etapa 4
                 o == null ? null : o.getValorAprovado(),
                 o == null ? null : o.getDataDecisaoValor(),
+
                 o == null ? null : o.getDesenhoAprovado(),
                 o == null ? null : o.getDataDecisaoDesenho(),
-                p.getDesenhoFinalUrl()
+                p.getDesenhoFinalUrl(),
+
+                p.getDataLibProxima(),
+                p.getDataConclusao(),
+
+                g == null ? null : g.getDataInicio(),
+                g == null ? null : g.getDataLimite()
         );
     }
 }

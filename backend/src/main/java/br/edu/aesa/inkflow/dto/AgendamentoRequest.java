@@ -1,4 +1,3 @@
-
 package br.edu.aesa.inkflow.dto;
 
 import jakarta.validation.constraints.Future;
@@ -23,7 +22,23 @@ public record AgendamentoRequest(
         LocalDateTime dataHoraInicio,
 
         @Size(max = 1000, message = "As observações devem ter até 1000 caracteres.")
-        String observacoes
+        String observacoes,
+
+        boolean retoque
 
 ) {
+
+    public AgendamentoRequest(
+            Integer projetoId,
+            Integer salaId,
+            LocalDateTime dataHoraInicio,
+            String observacoes) {
+
+        this(
+                projetoId,
+                salaId,
+                dataHoraInicio,
+                observacoes,
+                false);
+    }
 }

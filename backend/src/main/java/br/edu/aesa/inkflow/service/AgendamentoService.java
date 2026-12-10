@@ -5,6 +5,10 @@ import br.edu.aesa.inkflow.domain.model.*;
 import br.edu.aesa.inkflow.dto.*;
 import br.edu.aesa.inkflow.repository.*;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.PersistenceContext;
+
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -40,26 +44,35 @@ public class AgendamentoService {
     private final SalaRepository salas;
     private final SessaoRepository sessoes;
     private final ParametroNegocioRepository parametros;
+    private final CicatrizacaoService cicatrizacao;
+    private final GarantiaRepository garantias;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public AgendamentoService(
-            UsuarioRepository usuarios,
-            ClienteRepository clientes,
-            ProjetoTatuagemRepository projetos,
-            OrcamentoRepository orcamentos,
-            TatuadorRepository tatuadores,
-            SalaRepository salas,
-            SessaoRepository sessoes,
-            ParametroNegocioRepository parametros) {
+        UsuarioRepository usuarios,
+        ClienteRepository clientes,
+        ProjetoTatuagemRepository projetos,
+        OrcamentoRepository orcamentos,
+        TatuadorRepository tatuadores,
+        SalaRepository salas,
+        SessaoRepository sessoes,
+        ParametroNegocioRepository parametros,
+        CicatrizacaoService cicatrizacao,
+        GarantiaRepository garantias) {
 
-        this.usuarios = usuarios;
-        this.clientes = clientes;
-        this.projetos = projetos;
-        this.orcamentos = orcamentos;
-        this.tatuadores = tatuadores;
-        this.salas = salas;
-        this.sessoes = sessoes;
-        this.parametros = parametros;
-    }
+    this.usuarios = usuarios;
+    this.clientes = clientes;
+    this.projetos = projetos;
+    this.orcamentos = orcamentos;
+    this.tatuadores = tatuadores;
+    this.salas = salas;
+    this.sessoes = sessoes;
+    this.parametros = parametros;
+    this.cicatrizacao = cicatrizacao;
+    this.garantias = garantias;
+}
 
     private Usuario usuario(String email) {
 
@@ -105,11 +118,48 @@ public class AgendamentoService {
 
         throw new AccessDeniedException(
                 "Você não possui acesso a este projeto");
-    }
+        }
+                private Garantia validarRetoque(
+                ProjetoTatuagem projeto) {
+
+        cicatrizacao.atualizarSituacao(projeto);
+
+        if (!"EM_GARANTIA".equals(projeto.getStatus())) {
+
+                throw new RegraDeNegocioException(
+                        "O projeto não está em garantia. "
+                        + "Solicite um novo orçamento.");
+        }
+
+        Garantia garantia = garantias
+                .findByProjetoId(projeto.getId())
+                .orElseThrow(() ->
+                        new RegraDeNegocioException(
+                                "Garantia não encontrada"));
+
+        LocalDate hoje = LocalDate.now(FUSO);
+
+        if (!garantia.estaVigente(hoje)) {
+
+                throw new RegraDeNegocioException(
+                        "O prazo de garantia não está vigente");
+        }
+
+        if (sessoes.existsByProjetoIdAndRetoqueTrueAndStatus(
+                projeto.getId(), "AGENDADA")) {
+
+                throw new RegraDeNegocioException(
+                        "Este projeto já possui um retoque agendado");
+        }
+
+        return garantia;
+        }
 
     // RN-01 - Dupla aprovação
     private Orcamento validarProjeto(
             ProjetoTatuagem projeto) {
+
+                cicatrizacao.atualizarSituacao(projeto);
 
         Orcamento orcamento = orcamentos
                 .findByProjetoId(projeto.getId())
@@ -147,8 +197,19 @@ public class AgendamentoService {
                     "O limite de sessões do orçamento foi atingido");
         }
 
-        return orcamento;
-    }
+                return orcamento;
+        }   
+                private int duracaoAgendamento(
+                ProjetoTatuagem projeto,
+                boolean retoque) {
+
+        if (retoque) {
+                return 60;
+        }
+
+        return validarProjeto(projeto)
+                .getDuracaoSessaoMinutos();
+        }
 
     // RN-03 - Salas exclusivas e compartilhadas
     private void validarSala(
@@ -176,48 +237,66 @@ public class AgendamentoService {
         }
     }
 
-    // RN-04 - Prazo de cicatrização
-    private LocalDate dataMinima(
-            ProjetoTatuagem projeto) {
+        // RN-04 - Prazo de cicatrização
+        private LocalDate dataMinima(
+        ProjetoTatuagem projeto) {
 
         LocalDate hoje = LocalDate.now(FUSO);
 
-        int prazo = parametros
-                .findById("PRAZO_CICATRIZACAO_DIAS")
-                .orElseThrow(() ->
-                        new RegraDeNegocioException(
-                                "Parâmetro de cicatrização não configurado"))
-                .getValor();
-
         LocalDate liberacao = hoje;
 
+        if (projeto.getDataLibProxima() != null
+            && projeto.getDataLibProxima()
+                    .isAfter(liberacao)) {
+
+        liberacao = projeto.getDataLibProxima();
+        }
+
         List<Sessao> anteriores = sessoes
-                .findByProjetoIdOrderByDataHoraInicioAsc(
-                        projeto.getId());
+            .findByProjetoIdOrderByDataHoraInicioAsc(
+                    projeto.getId());
 
         for (Sessao sessao : anteriores) {
 
-            if ("CANCELADA".equals(sessao.getStatus())) {
-                continue;
-            }
+        if ("CANCELADA".equals(sessao.getStatus())
+                || sessao.isRetoque()) {
 
-            if (!"REALIZADA".equals(sessao.getStatus())) {
+            continue;
+        }
 
-                throw new RegraDeNegocioException(
-                        "Existe uma sessão ainda não concluída");
-            }
+        if (!"REALIZADA".equals(sessao.getStatus())) {
 
-            LocalDate data = sessao.getDataHoraFim()
+            throw new RegraDeNegocioException(
+                    "Existe uma sessão ainda não concluída");
+        }
+
+        if (sessao.getDataRealizacao() == null) {
+
+            throw new RegraDeNegocioException(
+                    "A sessão não possui data de realização");
+        }
+
+        if (projeto.getDataLibProxima() == null) {
+
+            int prazo = parametros
+                    .findById("PRAZO_CICATRIZACAO_DIAS")
+                    .orElseThrow(() ->
+                            new RegraDeNegocioException(
+                                    "Parâmetro de cicatrização não configurado"))
+                    .getValor();
+
+            LocalDate data = sessao.getDataRealizacao()
                     .toLocalDate()
                     .plusDays(prazo);
 
             if (data.isAfter(liberacao)) {
                 liberacao = data;
-            }
+                }
+                }
         }
 
         return liberacao;
-    }
+        }
 
     // RN-02 - Disponibilidade cruzada
     private boolean horarioLivre(
@@ -237,17 +316,18 @@ public class AgendamentoService {
                         clienteId, inicio, fim) == 0;
     }
 
-    // Consultar horários disponíveis
-    private boolean estudioFechado(LocalDate data) {
+        // Consultar horários disponíveis
+        private boolean estudioFechado(LocalDate data) {
         return data.getDayOfWeek() == DayOfWeek.SUNDAY;
-    }
+        }
 
-    @Transactional(readOnly = true)
-    public List<HorarioDisponivelResponse> disponibilidade(
+        @Transactional
+        public List<HorarioDisponivelResponse> disponibilidade(
             String email,
             Integer projetoId,
             Integer salaId,
-            LocalDate data) {
+            LocalDate data,
+            boolean retoque) {
 
         Usuario usuario = usuario(email);
 
@@ -256,8 +336,8 @@ public class AgendamentoService {
 
         validarAcesso(usuario, projeto);
 
-        Orcamento orcamento =
-                validarProjeto(projeto);
+        Garantia garantia = retoque ? validarRetoque(projeto) : null;
+        int duracao = duracaoAgendamento(projeto, retoque);
 
         Tatuador tatuador = projeto.getTatuador();
 
@@ -271,7 +351,8 @@ public class AgendamentoService {
         List<HorarioDisponivelResponse> horarios =
                 new ArrayList<>();
 
-        if (estudioFechado(data) || data.isBefore(dataMinima(projeto))) {
+        if (estudioFechado(data) || data.isBefore(dataMinima(projeto))
+                || (retoque && !garantia.estaVigente(data))) {
             return horarios;
         }
 
@@ -282,8 +363,7 @@ public class AgendamentoService {
         LocalDateTime fechamento =
                 data.atTime(FECHAMENTO);
 
-        int duracao =
-                orcamento.getDuracaoSessaoMinutos();
+        
 
         while (!inicio.plusMinutes(duracao)
                 .isAfter(fechamento)) {
@@ -309,20 +389,21 @@ public class AgendamentoService {
         }
 
         return horarios;
-    }
+        }
 
-    // Consultar dias com disponibilidade no mês
-    @Transactional(readOnly = true)
-    public List<LocalDate> disponibilidadeMensal(
+        // Consultar dias com disponibilidade no mês
+        @Transactional
+        public List<LocalDate> disponibilidadeMensal(
             String email,
             Integer projetoId,
             Integer salaId,
-            YearMonth mes) {
+            YearMonth mes,
+            boolean retoque) {
 
         Usuario usuario = usuario(email);
         ProjetoTatuagem projeto = buscarProjeto(projetoId);
         validarAcesso(usuario, projeto);
-        Orcamento orcamento = validarProjeto(projeto);
+        Garantia garantia = retoque ? validarRetoque(projeto) : null;
         Tatuador tatuador = projeto.getTatuador();
 
         Sala sala = salas.findById(salaId)
@@ -335,7 +416,7 @@ public class AgendamentoService {
         LocalDate ultimaData = mes.atEndOfMonth();
         LocalDate liberacao = dataMinima(projeto);
         LocalDateTime agora = LocalDateTime.now(FUSO);
-        int duracao = orcamento.getDuracaoSessaoMinutos();
+        int duracao = duracaoAgendamento(projeto, retoque);
 
         if (ultimaData.isBefore(liberacao)) {
             return diasDisponiveis;
@@ -352,7 +433,8 @@ public class AgendamentoService {
                 !data.isAfter(ultimaData);
                 data = data.plusDays(1)) {
 
-            if (estudioFechado(data) || data.isBefore(liberacao)) {
+            if (estudioFechado(data) || data.isBefore(liberacao)
+                    || (retoque && !garantia.estaVigente(data))) {
                 continue;
             }
 
@@ -419,16 +501,21 @@ public class AgendamentoService {
                                 "Sala não encontrada"));
 
         // Validar novamente após adquirir os bloqueios
-        Orcamento orcamento =
-                validarProjeto(projeto);
+        entityManager.refresh(projeto, LockModeType.PESSIMISTIC_WRITE);
+        boolean retoque = req.retoque();
+        Garantia garantia = retoque ? validarRetoque(projeto) : null;
+        int duracao = duracaoAgendamento(projeto, retoque);
 
         validarSala(tatuador, sala);
 
         LocalDateTime inicio =
                 req.dataHoraInicio();
 
-        LocalDateTime fim = inicio.plusMinutes(
-                orcamento.getDuracaoSessaoMinutos());
+        LocalDateTime fim = inicio.plusMinutes(duracao);
+
+        if (retoque && !garantia.estaVigente(inicio.toLocalDate())) {
+            throw new RegraDeNegocioException("Data fora do prazo de garantia");
+        }
 
         if (!inicio.isAfter(LocalDateTime.now(FUSO))) {
 
@@ -485,14 +572,28 @@ public class AgendamentoService {
                 sala,
                 inicio,
                 fim,
-                false,
+                retoque,
                 observacoes);
 
         sessoes.save(sessao);
 
-        projeto.marcarSessaoAgendada();
+        if (!retoque) {
+            projeto.marcarSessaoAgendada();
+        }
 
         return resposta(sessao);
+    }
+
+    @Transactional
+    public List<HorarioDisponivelResponse> disponibilidade(
+            String email, Integer projetoId, Integer salaId, LocalDate data) {
+        return disponibilidade(email, projetoId, salaId, data, false);
+    }
+
+    @Transactional
+    public List<LocalDate> disponibilidadeMensal(
+            String email, Integer projetoId, Integer salaId, YearMonth mes) {
+        return disponibilidadeMensal(email, projetoId, salaId, mes, false);
     }
 
     // Listar sessões do usuário autenticado

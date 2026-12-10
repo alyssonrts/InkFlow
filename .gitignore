@@ -26,3 +26,7 @@ frontend/dist/
 # Sistema operacional
 .DS_Store
 Thumbs.db
+
+# Backups do banco de dados
+*.dump
+*.backup

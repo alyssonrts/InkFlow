@@ -213,10 +213,34 @@ export default function PainelCliente() {
         const sessoesProjeto = sessoes
           .filter(s => Number(s.idProjeto) === Number(p.id))
           .sort((a, b) => a.dataHoraInicio.localeCompare(b.dataHoraInicio))
-        const podeAgendar = !carregandoSessoes && !erroSessoes &&
-          p.status === 'APROVADO' && p.valorAprovado === true &&
-          p.desenhoAprovado === true &&
-          !sessoesProjeto.some(s => s.status === 'AGENDADA')
+        const retoquePendente = sessoesProjeto.find(
+          s => s.retoque && s.status === 'AGENDADA'
+        )
+        const retoquesRealizados = sessoesProjeto.filter(
+          s => s.retoque && s.status === 'REALIZADA'
+        ).length
+        const sessoesNormais = sessoesProjeto.filter(
+        s => !s.retoque && s.status !== 'CANCELADA'
+        )
+
+        const sessoesRealizadas = sessoesNormais.filter(
+        s => s.status === 'REALIZADA'
+        ).length
+
+      const totalSessoes = Number(p.sessoesEstimadas ?? 0)
+
+      const todasRealizadas =
+      totalSessoes > 0 &&
+      sessoesRealizadas >= totalSessoes
+
+        const podeAgendar =
+        !carregandoSessoes &&
+        !erroSessoes &&
+        ['APROVADO', 'APTO_A_AGENDAR'].includes(p.status) &&
+        p.valorAprovado === true &&
+        p.desenhoAprovado === true &&
+        sessoesNormais.length < totalSessoes &&
+        !sessoesProjeto.some(s => s.status === 'AGENDADA')
 
         return (
           <article
@@ -232,12 +256,16 @@ export default function PainelCliente() {
 
               <p className="mt-2 text-sm text-orange-400">
           {({
-          ORCAMENTO_SOLICITADO: 'ORÇAMENTO SOLICITADO',
-          DESENHO_EM_APROVACAO: 'DESENHO EM APROVAÇÃO',
-          APROVADO: 'APROVADO',
-           SESSAO_AGENDADA: 'SESSÃO AGENDADA',
-          RECUSADO: 'RECUSADO'
-          }[p.status] || p.status.replaceAll('_', ' '))}
+            ORCAMENTO_SOLICITADO: 'ORÇAMENTO SOLICITADO',
+            DESENHO_EM_APROVACAO: 'DESENHO EM APROVAÇÃO',
+            APROVADO: 'APROVADO',
+            SESSAO_AGENDADA: 'SESSÃO AGENDADA',
+            EM_CICATRIZACAO: 'EM CICATRIZAÇÃO',
+            APTO_A_AGENDAR: 'APTO A AGENDAR',
+            EM_GARANTIA: 'EM GARANTIA',
+            CONCLUIDO: 'CONCLUÍDO',
+            RECUSADO: 'RECUSADO'
+            }[p.status] || p.status.replaceAll('_', ' '))}
               </p>
             </div>
 
@@ -404,22 +432,273 @@ export default function PainelCliente() {
               </div>
             )}
 
-            {p.status === 'APROVADO' && (
-              <div className="space-y-3 rounded-lg border border-green-500/30 bg-green-500/10 p-4">
-                <p className="font-semibold text-green-400">
-                  Orçamento e desenho aprovados!
-                </p>
-                {podeAgendar && (
-                  <>
-                    <p className="text-sm text-neutral-300">Escolha uma data e um horário para sua sessão.</p>
-                    <Link to={`/cliente/projetos/${p.id}/agendar`}
-                      className="inline-block rounded-lg bg-orange-500 px-4 py-3 font-semibold text-neutral-950 hover:bg-orange-400">
-                      Agendar sessão
-                    </Link>
-                  </>
-                )}
+                      {['APROVADO', 'APTO_A_AGENDAR'].includes(p.status) && (
+            <div className="space-y-3 rounded-lg border border-green-500/30 bg-green-500/10 p-4">
+
+              <p className="font-semibold text-green-400">
+                {p.status === 'APTO_A_AGENDAR'
+                  ? 'Próxima sessão liberada!'
+                  : 'Orçamento e desenho aprovados!'}
+              </p>
+
+              {podeAgendar && (
+                <>
+                  <p className="text-sm text-neutral-300">
+                    Escolha uma data e um horário para sua sessão.
+                  </p>
+
+                  <Link
+                    to={`/cliente/projetos/${p.id}/agendar`}
+                    className="inline-block rounded-lg bg-orange-500 px-4 py-3 font-semibold text-neutral-950 hover:bg-orange-400"
+                  >
+                    {sessoesRealizadas > 0
+                      ? 'Agendar próxima sessão'
+                      : 'Agendar sessão'}
+                  </Link>
+                </>
+              )}
+            </div>
+          )}
+
+              {p.status === 'EM_CICATRIZACAO' && (
+                <div className="space-y-4 rounded-lg border border-orange-500/30 bg-orange-500/5 p-4">
+
+                  <h3 className="font-semibold text-orange-400">
+                    {todasRealizadas
+                      ? 'Aguardando conclusão do projeto'
+                      : 'Período de cicatrização'}
+                  </h3>
+
+    {!carregandoSessoes && !erroSessoes && (
+      <div className="space-y-2">
+
+        <div className="flex justify-between text-sm">
+          <span className="text-neutral-400">
+            Sessões realizadas
+          </span>
+
+          <span className="font-semibold">
+            {sessoesRealizadas} de {totalSessoes}
+          </span>
+        </div>
+
+        <div className="h-2 overflow-hidden rounded-full bg-neutral-700">
+          <div
+            className="h-full rounded-full bg-orange-500"
+            style={{
+              width: `${totalSessoes > 0
+                ? Math.min(100, sessoesRealizadas / totalSessoes * 100)
+                        : 0}%`
+                    }}
+                  />
+                </div>
+
               </div>
             )}
+
+              {todasRealizadas ? (
+                <p className="text-sm text-neutral-300">
+                  Todas as sessões previstas foram realizadas.
+                  Aguarde a conclusão do projeto pelo tatuador.
+                </p>
+              ) : (
+                <>
+                  {p.dataLibProxima && (
+                    <div className="rounded-lg bg-neutral-800 p-3">
+                      <p className="text-sm text-neutral-400">
+                        Próxima sessão liberada a partir de
+                      </p>
+
+                      <p className="mt-1 text-xl font-bold text-orange-400">
+                        {new Date(
+                          `${p.dataLibProxima}T12:00:00`
+                        ).toLocaleDateString('pt-BR')}
+                      </p>
+                    </div>
+                  )}
+
+                  <p className="text-sm text-neutral-300">
+                    Aguarde o término do período de cicatrização
+                    para agendar sua próxima sessão.
+                  </p>
+
+                  <button
+                    type="button"
+                    disabled
+                    className="cursor-not-allowed rounded-lg bg-neutral-800 px-4 py-3 font-semibold text-neutral-500"
+                  >
+                    Agendar próxima sessão
+                  </button>
+                </>
+              )}
+
+            </div>
+          )}
+
+            {['EM_GARANTIA', 'CONCLUIDO'].includes(p.status) && (
+  <div className="space-y-4 rounded-lg border border-purple-500/30 bg-purple-500/5 p-4">
+
+    <h3 className="font-semibold text-purple-400">
+      Garantia da tatuagem
+    </h3>
+
+    {p.dataInicioGarantia && p.dataLimiteGarantia ? (() => {
+
+      const inicio = new Date(
+        `${p.dataInicioGarantia}T00:00:00Z`
+      )
+
+      const limite = new Date(
+        `${p.dataLimiteGarantia}T00:00:00Z`
+      )
+
+      const dataHoje = new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'America/Recife'
+      }).format(new Date())
+
+      const hoje = new Date(`${dataHoje}T00:00:00Z`)
+
+      const prazoTotal = Math.max(
+        1,
+        Math.round((limite - inicio) / 86400000)
+      )
+
+      const diasRestantes = Math.max(
+        0,
+        Math.round((limite - hoje) / 86400000)
+      )
+
+      const garantiaAtiva =
+        p.status === 'EM_GARANTIA' && hoje >= inicio && hoje <= limite
+
+      const percentual = garantiaAtiva
+        ? Math.min(100, diasRestantes / prazoTotal * 100)
+        : 0
+
+      return (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+
+            <p className="text-sm text-neutral-300">
+              Todas as sessões previstas foram realizadas.
+            </p>
+
+            <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
+              garantiaAtiva
+                ? 'bg-purple-500/15 text-purple-400'
+                : 'bg-neutral-700 text-neutral-300'
+            }`}>
+              {garantiaAtiva
+                ? 'Garantia ativa'
+                : 'Garantia encerrada'}
+            </span>
+
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+
+            <div className="rounded-lg bg-neutral-800 p-3">
+              <p className="text-sm text-neutral-400">
+                Início da garantia
+              </p>
+
+              <p className="mt-1 font-semibold">
+                {p.dataInicioGarantia.split('-').reverse().join('/')}
+              </p>
+            </div>
+
+            <div className="rounded-lg bg-neutral-800 p-3">
+              <p className="text-sm text-neutral-400">
+                Término da garantia
+              </p>
+
+              <p className="mt-1 font-semibold text-purple-400">
+                {p.dataLimiteGarantia.split('-').reverse().join('/')}
+              </p>
+            </div>
+
+          </div>
+
+          <div className="space-y-2">
+
+            <div className="flex justify-between text-sm">
+
+              <span className="text-neutral-400">
+                Prazo restante
+              </span>
+
+              <span className="font-semibold text-purple-400">
+                {garantiaAtiva
+                  ? `${diasRestantes} dias`
+                  : 'Encerrado'}
+              </span>
+
+            </div>
+
+            <div className="h-2 overflow-hidden rounded-full bg-neutral-700">
+
+              <div
+                className="h-full rounded-full bg-purple-500"
+                style={{ width: `${percentual}%` }}
+              />
+
+            </div>
+
+          </div>
+
+          {garantiaAtiva ? (
+            <p className="text-sm text-neutral-300">
+              Durante o período de garantia, você tem direito
+              ao retoque conforme as regras do estúdio.
+            </p>
+          ) : (
+            <p className="text-sm text-neutral-400">
+              O período de garantia deste projeto foi encerrado.
+              Um novo retoque exige um novo orçamento.
+            </p>
+          )}
+
+          {!carregandoSessoes && !erroSessoes && (
+            <div className="space-y-3 border-t border-purple-500/20 pt-3">
+              <p className="text-sm text-neutral-300">
+                Sessões normais: {sessoesRealizadas} de {totalSessoes}
+                {' · '}Retoques realizados: {retoquesRealizados}
+              </p>
+              {retoquePendente ? (
+                <p className="rounded-lg bg-neutral-800 p-3 text-sm text-purple-400">
+                  Retoque já agendado para {formatarData(retoquePendente.dataHoraInicio)}.
+                </p>
+              ) : garantiaAtiva ? (
+                <Link
+                  to={`/cliente/projetos/${p.id}/agendar?retoque=true`}
+                  className="inline-block rounded-lg bg-orange-500 px-4 py-3 font-semibold text-neutral-950 hover:bg-orange-400"
+                >
+                  Solicitar retoque gratuito
+                </Link>
+              ) : p.status === 'CONCLUIDO' ? (
+                <Link
+                  to={`/cliente/pedir-orcamento?origem=${p.id}`}
+                  className="inline-block rounded-lg bg-orange-500 px-4 py-3 font-semibold text-neutral-950 hover:bg-orange-400"
+                >
+                  Solicitar novo orçamento
+                </Link>
+              ) : null}
+            </div>
+          )}
+          {carregandoSessoes && <p className="text-sm text-neutral-400">Consultando retoques...</p>}
+          {erroSessoes && <p role="alert" className="text-sm text-red-400">Não foi possível consultar os retoques.</p>}
+
+        </>
+      )
+
+    })() : (
+      <p className="text-sm text-neutral-400">
+        Informações da garantia indisponíveis.
+      </p>
+    )}
+
+    </div>
+  )}
 
             {(p.status === 'APROVADO' || p.status === 'SESSAO_AGENDADA' || sessoesProjeto.length > 0) && (
               <div className="space-y-3 rounded-lg border border-neutral-700 p-4">
@@ -432,7 +711,7 @@ export default function PainelCliente() {
                 {sessoesProjeto.map(sessao => (
                   <div key={sessao.idSessao} className="space-y-3 rounded-lg border border-neutral-700 bg-neutral-800/40 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h4 className="font-semibold">{sessao.retoque ? 'Sessão de retoque' : 'Sessão de tatuagem'}</h4>
+                      <h4 className="font-semibold">{sessao.retoque ? 'Sessão de retoque gratuito' : 'Sessão de tatuagem'}</h4>
                       <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
                         sessao.status === 'AGENDADA' ? 'bg-green-500/10 text-green-400' :
                         sessao.status === 'CANCELADA' ? 'bg-red-500/10 text-red-400' : 'bg-neutral-700 text-neutral-300'

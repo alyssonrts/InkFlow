@@ -118,6 +118,12 @@ public class SecurityConfig {
                     "CLIENTE", "TATUADOR", "ADMIN"
                 )
 
+                // ETAPA 6 - Encerramento de sessões
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/v1/sessoes/*/encerrar"
+                ).hasRole("TATUADOR")
+
                 // Bloquear operações de agenda
                 // ainda não autorizadas explicitamente
                 .requestMatchers(
@@ -135,11 +141,43 @@ public class SecurityConfig {
                     "CLIENTE", "TATUADOR", "ADMIN"
                 )
 
+                
                 // Administração das salas
                 .requestMatchers(
                     "/api/v1/salas",
                     "/api/v1/salas/**"
                 ).hasRole("ADMIN")
+
+                                // ETAPA 6 - Consulta de materiais e lotes
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/v1/materiais",
+                    "/api/v1/lotes"
+                ).hasAnyRole("ADMIN", "TATUADOR")
+
+                // ETAPA 6 - Administração do estoque
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/v1/materiais",
+                    "/api/v1/lotes"
+                ).hasRole("ADMIN")
+
+                // Bloquear demais operações de estoque
+                .requestMatchers(
+                    "/api/v1/materiais",
+                    "/api/v1/materiais/**",
+                    "/api/v1/lotes",
+                    "/api/v1/lotes/**"
+                ).denyAll()
+
+                // Conclusão de projetos - RF-16
+                .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/v1/projetos/*/concluir")
+                        .hasRole("TATUADOR")
+
+                .requestMatchers("/api/v1/projetos/**")
+                        .denyAll()
 
                 .anyRequest().authenticated())
 

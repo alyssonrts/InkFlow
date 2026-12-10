@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { mensagemDeErro } from '../services/api.js'
 import { listarPedidos } from '../services/orcamentoService.js'
 import { listarTatuadores } from '../services/tatuadorService.js'
@@ -31,6 +31,8 @@ function formatarData(data) {
 export default function AgendarSessao() {
   const { projetoId } = useParams()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const retoque = searchParams.get('retoque') === 'true'
   const hoje = dataISO(new Date())
   const [projeto, setProjeto] = useState(null)
   const [tatuador, setTatuador] = useState(null)
@@ -53,7 +55,7 @@ export default function AgendarSessao() {
   const [atualizacao, setAtualizacao] = useState(0)
   const [consultaMensal, setConsultaMensal] = useState(null)
   const mesConsulta = dataISO(mesAtual).slice(0, 7)
-  const chaveMensal = `${projetoId}:${projeto?.id}:${salaId}:${mesConsulta}:${atualizacao}`
+  const chaveMensal = `${projetoId}:${projeto?.id}:${salaId}:${mesConsulta}:${atualizacao}:${retoque}`
   const mensalAtual = consultaMensal?.chave === chaveMensal ? consultaMensal : null
   const diasDisponiveis = mensalAtual?.dias ?? []
   const erroMensal = mensalAtual?.erro ?? ''
@@ -63,7 +65,7 @@ export default function AgendarSessao() {
   useEffect(() => {
     let ativo = true
     if (!projeto || !salaId || Number(projeto.id) !== Number(projetoId)) return
-    consultarDisponibilidadeMensal(projeto.id, salaId, mesConsulta)
+    consultarDisponibilidadeMensal(projeto.id, salaId, mesConsulta, retoque)
       .then(dias => {
         if (ativo) setConsultaMensal({ chave: chaveMensal, dias: dias ?? [], erro: '' })
       })
@@ -71,7 +73,7 @@ export default function AgendarSessao() {
         if (ativo) setConsultaMensal({ chave: chaveMensal, dias: [], erro: mensagemDeErro(e) })
       })
     return () => { ativo = false }
-  }, [projeto, projetoId, salaId, mesConsulta, chaveMensal])
+  }, [projeto, projetoId, salaId, mesConsulta, chaveMensal, retoque])
 
   // Carregar os dados reais do projeto e do estúdio.
   useEffect(() => {
@@ -99,8 +101,16 @@ export default function AgendarSessao() {
           setErro('Projeto não encontrado.')
           return
         }
-        if (encontrado.status !== 'APROVADO' || encontrado.valorAprovado !== true || encontrado.desenhoAprovado !== true) {
-          setErro('Este projeto não está apto para agendamento.')
+        if (
+            !(retoque ? ['EM_GARANTIA'] : ['APROVADO', 'APTO_A_AGENDAR']).includes(encontrado.status) ||
+            encontrado.valorAprovado !== true ||
+            encontrado.desenhoAprovado !== true
+          ) {
+            setErro(retoque ? 'Este projeto não possui garantia ativa.' : 'Este projeto não está apto para agendamento.')
+            return
+          }
+        if (retoque && sessoesCadastradas.some(s => Number(s.idProjeto) === Number(projetoId) && s.retoque && s.status === 'AGENDADA')) {
+          setErro('Já existe um retoque agendado para este projeto.')
           return
         }
         const profissional = profissionais.find(t => Number(t.id) === Number(encontrado.tatuadorId))
@@ -126,7 +136,7 @@ export default function AgendarSessao() {
     }
     carregarDados()
     return () => { ativo = false }
-  }, [projetoId])
+  }, [projetoId, retoque])
 
   // Consultar novamente sempre que a data ou a sala mudar.
   useEffect(() => {
@@ -137,12 +147,12 @@ export default function AgendarSessao() {
     setCarregandoHorarios(false)
     if (!projeto || !salaId || !dataSelecionada || domingo(dataSelecionada)) return
     setCarregandoHorarios(true)
-    consultarDisponibilidade(projeto.id, salaId, dataSelecionada)
+    consultarDisponibilidade(projeto.id, salaId, dataSelecionada, retoque)
       .then(resultado => { if (ativo) setHorarios(resultado ?? []) })
       .catch(e => { if (ativo) setErroHorarios(mensagemDeErro(e)) })
       .finally(() => { if (ativo) setCarregandoHorarios(false) })
     return () => { ativo = false }
-  }, [projeto, salaId, dataSelecionada, atualizacao])
+  }, [projeto, salaId, dataSelecionada, atualizacao, retoque])
 
   const ano = mesAtual.getFullYear()
   const mes = mesAtual.getMonth()
@@ -185,7 +195,7 @@ export default function AgendarSessao() {
   async function confirmarAgendamento() {
     if (!projeto || !salaId || !dataSelecionada || domingo(dataSelecionada) || !horarioSelecionado || salvando || carregandoHorarios) return
     const confirmar = window.confirm(
-      `Confirmar a sessão em ${formatarData(dataSelecionada)}, ` +
+      `Confirmar ${retoque ? "o retoque gratuito" : "a sessão"} em ${formatarData(dataSelecionada)}, ` +
       `às ${formatarHorario(horarioSelecionado.dataHoraInicio)}?`
     )
     if (!confirmar) return
@@ -197,9 +207,10 @@ export default function AgendarSessao() {
         salaId: Number(salaId),
         dataHoraInicio: horarioSelecionado.dataHoraInicio,
         observacoes: null,
+        retoque,
       })
 
-      window.alert('Sessão agendada com sucesso!')
+      window.alert(retoque ? 'Retoque agendado com sucesso!' : 'Sessão agendada com sucesso!')
 
       navigate('/cliente', { replace: true })
 
@@ -228,7 +239,7 @@ export default function AgendarSessao() {
     return (
       <section className="space-y-4">
         <h1 className="text-3xl font-bold">
-          Agendar sessão
+          {retoque ? 'Agendar retoque' : 'Agendar sessão'}
         </h1>
 
         <p role="alert" className="text-red-400">
@@ -258,32 +269,30 @@ export default function AgendarSessao() {
         </Link>
 
         <h1 className="mt-3 text-3xl font-bold">
-          Agendar sessão
+          {retoque ? 'Agendar retoque' : 'Agendar sessão'}
         </h1>
 
         <p className="mt-2 text-neutral-400">
           {projeto.descricao}
           {' · '}
-          Sessão {numeroSessao} de {projeto.sessoesEstimadas}
+          {retoque ? 'Retoque gratuito em garantia' : `Sessão ${numeroSessao} de ${projeto.sessoesEstimadas}`}
         </p>
 
         <p className="mt-1 text-sm text-neutral-400">
           {tatuador?.nome}
           {' · '}
-          {projeto.duracaoSessaoMinutos} minutos por sessão
+          {retoque ? '60 minutos por retoque' : `${projeto.duracaoSessaoMinutos} minutos por sessão`}
         </p>
       </div>
 
       {/* Informações sobre a liberação do agendamento */}
       <div className="rounded-lg border border-green-500/30 bg-green-500/10 p-4">
         <p className="font-semibold text-green-400">
-          Projeto aprovado para agendamento
+          {retoque ? 'Retoque em garantia — R$ 0,00' : 'Projeto aprovado para agendamento'}
         </p>
 
         <p className="mt-1 text-sm text-neutral-300">
-          Os horários serão consultados conforme a disponibilidade
-          do cliente, do tatuador e da sala, respeitando as regras
-          de agendamento do estúdio.
+          {retoque ? 'As datas disponíveis respeitam a cicatrização, o prazo da garantia e a disponibilidade do estúdio. O retoque não altera o número de sessões normais.' : 'Os horários serão consultados conforme a disponibilidade do cliente, do tatuador e da sala, respeitando as regras de agendamento do estúdio.'}
         </p>
       </div>
 
@@ -560,7 +569,7 @@ export default function AgendarSessao() {
           >
             {salvando
               ? 'Confirmando agendamento...'
-              : 'Confirmar agendamento'}
+              : retoque ? 'Confirmar retoque gratuito' : 'Confirmar agendamento'}
           </button>
 
         </div>

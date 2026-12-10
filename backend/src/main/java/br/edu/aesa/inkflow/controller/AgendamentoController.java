@@ -1,4 +1,3 @@
-
 package br.edu.aesa.inkflow.controller;
 
 import br.edu.aesa.inkflow.dto.AgendamentoRequest;
@@ -44,14 +43,20 @@ public class AgendamentoController {
             @RequestParam("data")
             @DateTimeFormat(
                     iso = DateTimeFormat.ISO.DATE)
-            LocalDate data) {
+            LocalDate data,
+
+            @RequestParam(
+                    name = "retoque",
+                    defaultValue = "false")
+            boolean retoque) {
 
         return RespostaApi.ok(
                 agendamentos.disponibilidade(
                         authentication.getName(),
                         projetoId,
                         salaId,
-                        data),
+                        data,
+                        retoque),
                 "Horários disponíveis consultados com sucesso");
     }
 
@@ -68,14 +73,20 @@ public class AgendamentoController {
 
             @RequestParam("mes")
             @DateTimeFormat(pattern = "yyyy-MM")
-            YearMonth mes) {
+            YearMonth mes,
+
+            @RequestParam(
+                    name = "retoque",
+                    defaultValue = "false")
+            boolean retoque) {
 
         return RespostaApi.ok(
                 agendamentos.disponibilidadeMensal(
                         authentication.getName(),
                         projetoId,
                         salaId,
-                        mes),
+                        mes,
+                        retoque),
                 "Disponibilidade mensal consultada com sucesso");
     }
 

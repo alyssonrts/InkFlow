@@ -19,18 +19,24 @@ public class OrcamentoService {
     private final TatuadorRepository tatuadores;
     private final ProjetoTatuagemRepository projetos;
     private final OrcamentoRepository orcamentos;
+    private final CicatrizacaoService cicatrizacao;
+    private final GarantiaRepository garantias;
 
     public OrcamentoService(
-            UsuarioRepository usuarios,
-            TatuadorRepository tatuadores,
-            ProjetoTatuagemRepository projetos,
-            OrcamentoRepository orcamentos) {
+        UsuarioRepository usuarios,
+        TatuadorRepository tatuadores,
+        ProjetoTatuagemRepository projetos,
+        OrcamentoRepository orcamentos,
+        CicatrizacaoService cicatrizacao,
+        GarantiaRepository garantias    ) {
 
-        this.usuarios = usuarios;
-        this.tatuadores = tatuadores;
-        this.projetos = projetos;
-        this.orcamentos = orcamentos;
-    }
+    this.usuarios = usuarios;
+    this.tatuadores = tatuadores;
+    this.projetos = projetos;
+    this.orcamentos = orcamentos;
+    this.cicatrizacao = cicatrizacao;
+    this.garantias = garantias;
+}
 
     private Usuario usuario(String email) {
         return usuarios.findByEmailIgnoreCase(email)
@@ -91,37 +97,47 @@ public class OrcamentoService {
         return PedidoOrcamentoResponse.de(p, null);
     }
 
-    // ETAPA 3 - Listar orçamentos
-    @Transactional(readOnly = true)
-    public List<PedidoOrcamentoResponse> listar(String email) {
+        // Listar projetos e atualizar o período de cicatrização
+        @Transactional
+        public List<PedidoOrcamentoResponse> listar(String email) {
 
         Usuario u = usuario(email);
+
         List<ProjetoTatuagem> lista;
 
         if (u.getPerfil() == Perfil.CLIENTE
-                && u.getCliente() != null) {
+            && u.getCliente() != null) {
 
-            lista = projetos.findByClienteIdOrderByDataAberturaDesc(
-                    u.getCliente().getId());
+        lista = projetos.findByClienteIdOrderByDataAberturaDesc(
+                u.getCliente().getId());
 
         } else if (u.getPerfil() == Perfil.TATUADOR
-                && u.getTatuador() != null) {
+            && u.getTatuador() != null) {
 
-            lista = projetos.findByTatuadorIdOrderByDataAberturaDesc(
-                    u.getTatuador().getId());
+        lista = projetos.findByTatuadorIdOrderByDataAberturaDesc(
+                u.getTatuador().getId());
 
         } else {
-            throw new AccessDeniedException(
-                    "Perfil sem permissão");
+
+        throw new AccessDeniedException(
+                "Perfil sem permissão");
         }
 
+        // Atualizar automaticamente os projetos elegíveis
+        lista.stream()
+            .sorted(java.util.Comparator.comparing(
+                    ProjetoTatuagem::getId))
+            .forEach(cicatrizacao::atualizarSituacao);
+
         return lista.stream()
-                .map(p -> PedidoOrcamentoResponse.de(
-                        p,
-                        orcamentos.findByProjetoId(p.getId())
-                                .orElse(null)))
-                .toList();
-    }
+        .map(p -> PedidoOrcamentoResponse.de(
+                p,
+                orcamentos.findByProjetoId(p.getId())
+                        .orElse(null),
+                garantias.findByProjetoId(p.getId())
+                        .orElse(null)))
+        .toList();
+}
 
     // ETAPA 3 - Emitir orçamento
     @Transactional

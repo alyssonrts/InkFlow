@@ -13,6 +13,9 @@ import PainelCliente from '../pages/PainelCliente.jsx'
 import PainelTatuador from '../pages/PainelTatuador.jsx'
 import Tatuadores from '../pages/Tatuadores.jsx'
 import RotaProtegida from './RotaProtegida.jsx'
+import MateriaisLotes from '../pages/MateriaisLotes.jsx'
+import RegistrarSessao from '../pages/RegistrarSessao.jsx'
+import MeusProjetosTatuador from '../pages/MeusProjetosTatuador'
 
 function RedirecionarPorPerfil() {
   const { usuario } = useAuth()
@@ -48,6 +51,13 @@ export default function AppRoutes() {
         <Route element={<Layout />}>
           <Route path="/tatuador" element={<PainelTatuador />} />
           <Route path="/tatuador/pedidos-de-orcamento" element={<PedidosTatuador />} />
+          <Route
+      path="/tatuador/sessoes/:sessaoId/registrar"
+      element={<RegistrarSessao />}/>
+      <Route
+        path="/tatuador/meus-projetos"
+        element={<MeusProjetosTatuador />}
+      />
           <Route path="/tatuador/:secao" element={<EmConstrucao />} />
         </Route>
       </Route>
@@ -56,6 +66,10 @@ export default function AppRoutes() {
         <Route element={<Layout />}>
           <Route path="/admin" element={<PainelAdmin />} />
           <Route path="/admin/tatuadores" element={<Tatuadores />} />
+          <Route
+            path="/admin/materiais-e-lotes"
+            element={<MateriaisLotes />}
+          />
           <Route path="/admin/:secao" element={<EmConstrucao />} />
         </Route>
       </Route>

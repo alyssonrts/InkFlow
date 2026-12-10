@@ -39,3 +39,11 @@ export async function decidirOrcamento(id, aprovarValor, aprovarDesenho) {
 
   return r.data.data
 }
+
+export async function concluirProjeto(projetoId) {
+  const resposta = await api.post(
+    `/projetos/${projetoId}/concluir`
+  )
+
+  return resposta.data.data
+}
